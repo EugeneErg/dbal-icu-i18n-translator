@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EugeneErg\DbalIcuI18nTranslator;
+
+use Doctrine\DBAL\Connection;
+use EugeneErg\IcuI18nTranslator\FormatterInterface;
+use EugeneErg\IcuI18nTranslator\MessageTranslatorInterface;
+use EugeneErg\IcuI18nTranslator\Plural\LocaleVariator;
+use EugeneErg\IcuI18nTranslator\Translator;
+use EugeneErg\IcuI18nTranslator\TranslatorInterface;
+use EugeneErg\ICUMessageFormatParser\Parser;
+
+/**
+ * The seven repositories of the translator over one DBAL connection.
+ */
+final readonly class DbalStorage
+{
+    public DbalGroupRepository $groups;
+
+    public DbalTranslateRepository $translates;
+
+    public DbalGroupTranslateRepository $links;
+
+    public DbalPathRepository $paths;
+
+    public function __construct(public Connection $connection, public Tables $tables = new Tables())
+    {
+        $this->groups = new DbalGroupRepository($connection, $tables);
+        $this->translates = new DbalTranslateRepository($connection, $tables);
+        $this->links = new DbalGroupTranslateRepository($connection, $tables);
+        $this->paths = new DbalPathRepository($connection, $tables);
+    }
+
+    /**
+     * A translator that keeps everything in this database.
+     *
+     * @param array<MessageTranslatorInterface|TranslatorInterface> $providers tried in order
+     * @param array<string, FormatterInterface> $formatters by name
+     */
+    public function translator(array $providers = [], array $formatters = [], Parser $parser = new Parser(), LocaleVariator $localeVariator = new LocaleVariator()): Translator
+    {
+        return new Translator(
+            readGroupRepository: $this->groups,
+            writeGroupRepository: $this->groups,
+            readTranslateRepository: $this->translates,
+            writeTranslateRepository: $this->translates,
+            writeGroupTranslateRepository: $this->links,
+            readPathRepository: $this->paths,
+            writePathRepository: $this->paths,
+            parser: $parser,
+            translators: $providers,
+            formatters: $formatters,
+            localeVariator: $localeVariator,
+        );
+    }
+
+    public function schema(): TranslatorSchema
+    {
+        return new TranslatorSchema($this->tables);
+    }
+}

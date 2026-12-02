@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: EugeneErg/workflows/.github/workflows/php-ci.yml@main
+
+  # the same tests on real servers; the shared job runs them on SQLite
+  databases:
+    name: Tests on ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: PostgreSQL 16
+            image: postgres:16
+            url: pdo-pgsql://icu:icu@127.0.0.1:5432/icu
+            port: 5432
+            health: pg_isready -U icu
+          - name: MySQL 8.4
+            image: mysql:8.4
+            url: pdo-mysql://icu:icu@127.0.0.1:3306/icu
+            port: 3306
+            health: mysqladmin ping -h 127.0.0.1 -uroot -proot
+          - name: MariaDB 11
+            image: mariadb:11
+            url: pdo-mysql://icu:icu@127.0.0.1:3306/icu
+            port: 3306
+            health: healthcheck.sh --connect --innodb_initialized
+    services:
+      database:
+        image: ${{ matrix.image }}
+        # each image reads its own variables and ignores the others
+        env:
+          POSTGRES_USER: icu
+          POSTGRES_PASSWORD: icu
+          POSTGRES_DB: icu
+          MYSQL_USER: icu
+          MYSQL_PASSWORD: icu
+          MYSQL_DATABASE: icu
+          MYSQL_ROOT_PASSWORD: root
+          MARIADB_USER: icu
+          MARIADB_PASSWORD: icu
+          MARIADB_DATABASE: icu
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        options: >-
+          --health-cmd "${{ matrix.health }}"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: intl, pdo_pgsql, pdo_mysql
+          coverage: none
+      - run: composer update --no-interaction --no-progress
+      - run: vendor/bin/phpunit
+        env:
+          DBAL_TEST_URL: ${{ matrix.url }}
