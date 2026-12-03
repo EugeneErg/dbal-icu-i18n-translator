@@ -32,7 +32,16 @@ use function in_array;
  */
 final readonly class TranslatorSchema
 {
-    public function __construct(private Tables $tables = new Tables())
+    /**
+     * The options of the tables by default: utf8mb4 on MySQL and MariaDB whatever the database's own
+     * default, in which a latin1 database would lose every text outside it. Other platforms ignore them.
+     */
+    public const OPTIONS = ['charset' => 'utf8mb4'];
+
+    /**
+     * @param array<string, mixed> $options DBAL table options: "charset", "collation", "engine"…
+     */
+    public function __construct(private Tables $tables = new Tables(), private array $options = self::OPTIONS)
     {
     }
 
@@ -120,6 +129,7 @@ final readonly class TranslatorSchema
             )
             ->addPrimaryKeyConstraint(self::primary())
             ->addIndex(self::index($prefix . 'groups_hash_locale_unique', IndexType::UNIQUE, 'hash', 'locale'))
+            ->setOptions($this->options)
             ->create();
 
         $translates = Table::editor()
@@ -127,6 +137,7 @@ final readonly class TranslatorSchema
             ->setColumns(self::id(), self::string('hash', 32, fixed: true), self::text('pattern'), self::string('locale', 35))
             ->addPrimaryKeyConstraint(self::primary())
             ->addIndex(self::index($prefix . 'translates_hash_locale_unique', IndexType::UNIQUE, 'hash', 'locale'))
+            ->setOptions($this->options)
             ->create();
 
         $links = Table::editor()
@@ -143,6 +154,7 @@ final readonly class TranslatorSchema
             ->addForeignKeyConstraint(self::foreign($prefix . 'group_translates_group_fk', 'group_id', $this->tables->groups(), ReferentialAction::CASCADE))
             ->addForeignKeyConstraint(self::foreign($prefix . 'group_translates_translate_fk', 'translate_id', $this->tables->translates(), ReferentialAction::CASCADE))
             ->addForeignKeyConstraint(self::foreign($prefix . 'group_translates_source_fk', 'source_id', $this->tables->translates(), ReferentialAction::SET_NULL))
+            ->setOptions($this->options)
             ->create();
 
         // a key of a file can be a whole sentence (Laravel's lang/*.json): it is found by its hash
@@ -162,6 +174,7 @@ final readonly class TranslatorSchema
             ->addIndex(self::index($prefix . 'paths_group_index', IndexType::REGULAR, 'group_id'))
             ->addForeignKeyConstraint(self::foreign($prefix . 'paths_parent_fk', 'parent_id', $this->tables->paths(), ReferentialAction::CASCADE))
             ->addForeignKeyConstraint(self::foreign($prefix . 'paths_group_fk', 'group_id', $this->tables->groups(), ReferentialAction::SET_NULL))
+            ->setOptions($this->options)
             ->create();
 
         return [$groups, $translates, $links, $paths];

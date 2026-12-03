@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Schema\Schema;
 use EugeneErg\DbalIcuI18nTranslator\Tables;
 use EugeneErg\DbalIcuI18nTranslator\TranslatorSchema;
 use PHPUnit\Framework\Attributes\Test;
 
 use function array_map;
+use function is_string;
 
 /**
  * @internal
@@ -37,6 +39,43 @@ final class SchemaTest extends DatabaseTestCase
         $this->assertNotSame([], $statements);
         $this->assertTrue($this->connection->createSchemaManager()->tablesExist(['icu_i18n_group_translates']));
         $this->assertSame([], (new TranslatorSchema())->sql($this->connection));
+    }
+
+    #[Test]
+    public function theTablesAreUtf8mb4ByDefaultAndTakeOtherOptions(): void
+    {
+        foreach ((new TranslatorSchema())->tables() as $table) {
+            $this->assertSame('utf8mb4', $table->getOption('charset'));
+        }
+
+        $table = (new TranslatorSchema(options: ['charset' => 'utf8mb4', 'collation' => 'utf8mb4_bin']))->tables()[0];
+        $this->assertSame('utf8mb4_bin', $table->getOption('collation'));
+    }
+
+    #[Test]
+    public function aLatin1DatabaseKeepsEveryText(): void
+    {
+        if (!$this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            self::markTestSkipped('Only MySQL and MariaDB have a charset of their own.');
+        }
+
+        $database = $this->connection->getDatabase();
+        $old = $this->connection->fetchOne('SELECT DEFAULT_CHARACTER_SET_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [$database]);
+        $this->connection->executeStatement("ALTER DATABASE `{$database}` CHARACTER SET latin1");
+
+        try {
+            foreach (['icu_i18n_group_translates', 'icu_i18n_paths', 'icu_i18n_translates', 'icu_i18n_groups'] as $name) {
+                $this->connection->executeStatement('DROP TABLE ' . $name);
+            }
+
+            $this->storage->schema()->install($this->connection);
+            $translate = $this->storage->translates->create('Привет, 世界 😀', 'ru');
+
+            $this->assertSame('Привет, 世界 😀', $this->connection->fetchOne('SELECT pattern FROM icu_i18n_translates WHERE id = ?', [$translate->id->value]));
+            $this->assertSame([], $this->storage->schema()->sql($this->connection), 'installed: nothing to change');
+        } finally {
+            $this->connection->executeStatement("ALTER DATABASE `{$database}` CHARACTER SET " . (is_string($old) ? $old : 'utf8mb4'));
+        }
     }
 
     #[Test]

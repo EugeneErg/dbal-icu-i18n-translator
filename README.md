@@ -48,6 +48,10 @@ hashes, so no index limit is hit. `new Tables('app_i18n_')` puts the tables unde
 - **With your migrations:** `$storage->schema()->tables()` are DBAL `Table` objects and `addTo($schema)` returns your
   schema with them, for Doctrine Migrations or `doctrine:schema:update`.
 
+On MySQL and MariaDB the tables are `utf8mb4` whatever the database's default: a `latin1` database would refuse or
+mangle every text outside it. `$storage->schema(['charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci'])`
+gives other DBAL table options; other platforms ignore them.
+
 ## Deleting
 
 Deletes clean up after themselves in code, not only through foreign keys (which SQLite enforces only when told
