@@ -56,8 +56,11 @@ final readonly class DbalStorage
         );
     }
 
-    public function schema(): TranslatorSchema
+    /**
+     * @param array<string, mixed> $options DBAL table options, utf8mb4 by default
+     */
+    public function schema(array $options = TranslatorSchema::OPTIONS): TranslatorSchema
     {
-        return new TranslatorSchema($this->tables);
+        return new TranslatorSchema($this->tables, $options);
     }
 }
