@@ -68,6 +68,14 @@ DBAL_TEST_URL=pdo-pgsql://user:password@localhost/db vendor/bin/phpunit   # the 
 
 CI runs them on SQLite, PostgreSQL 16, MySQL 8.4 and MariaDB 11.
 
+## Supported versions
+
+| Version | Since | Bug fixes | Security fixes |
+|---|---|---|---|
+| 1.x — LTS | 2026-12-02 | until 2.0 | until 2028-12-02 |
+
+What the rows promise, and how to report a vulnerability: the [support policy](https://github.com/EugeneErg/.github/blob/main/SUPPORT.md) and the [security policy](https://github.com/EugeneErg/.github/blob/main/SECURITY.md).
+
 ## License
 
 MIT
