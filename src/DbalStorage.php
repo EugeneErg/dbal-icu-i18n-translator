@@ -6,6 +6,7 @@ namespace EugeneErg\DbalIcuI18nTranslator;
 
 use Doctrine\DBAL\Connection;
 use EugeneErg\IcuI18nTranslator\FormatterInterface;
+use EugeneErg\IcuI18nTranslator\Glossary;
 use EugeneErg\IcuI18nTranslator\MessageTranslatorInterface;
 use EugeneErg\IcuI18nTranslator\Plural\LocaleVariator;
 use EugeneErg\IcuI18nTranslator\Translator;
@@ -38,9 +39,15 @@ final readonly class DbalStorage
      *
      * @param array<MessageTranslatorInterface|TranslatorInterface> $providers tried in order
      * @param array<string, FormatterInterface> $formatters by name
+     * @param Glossary $glossary names that stay as they are, and terms with a translation of their own
      */
-    public function translator(array $providers = [], array $formatters = [], Parser $parser = new Parser(), LocaleVariator $localeVariator = new LocaleVariator()): Translator
-    {
+    public function translator(
+        array $providers = [],
+        array $formatters = [],
+        Parser $parser = new Parser(),
+        LocaleVariator $localeVariator = new LocaleVariator(),
+        Glossary $glossary = new Glossary(),
+    ): Translator {
         return new Translator(
             readGroupRepository: $this->groups,
             writeGroupRepository: $this->groups,
@@ -53,6 +60,7 @@ final readonly class DbalStorage
             translators: $providers,
             formatters: $formatters,
             localeVariator: $localeVariator,
+            glossary: $glossary,
         );
     }
 

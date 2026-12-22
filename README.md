@@ -26,6 +26,8 @@ $translator->translateMessage('{count, plural, one {# file} other {# files}}', [
 // "5 файлов": translated once, then read from the database
 ```
 
+A [glossary](https://github.com/EugeneErg/icu-i18n-translator#glossary) of the project goes there too: `glossary: new Glossary(keep: ['Acme Pay'])`.
+
 Requires PHP 8.2+, `doctrine/dbal` 4.5+.
 
 ## Tables
