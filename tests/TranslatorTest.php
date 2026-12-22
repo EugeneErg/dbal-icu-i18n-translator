@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use EugeneErg\IcuI18nTranslator\Glossary;
 use EugeneErg\IcuI18nTranslator\Testing\DictionaryTranslator;
 use EugeneErg\IcuI18nTranslator\Translator;
 use EugeneErg\JsonFormatterIcuI18nTranslator\JsonFormatter;
@@ -27,6 +28,15 @@ final class TranslatorTest extends DatabaseTestCase
         parent::setUp();
         $this->machine = new DictionaryTranslator([' file' => ' файл', ' files' => ' файлов', 'Hello, ' => 'Привет, ', 'Save' => 'Сохранить']);
         $this->translator = $this->storage->translator([$this->machine], ['json' => new JsonFormatter()]);
+    }
+
+    #[Test]
+    public function theGlossaryReachesTheTranslator(): void
+    {
+        $translator = $this->storage->translator([$this->machine], glossary: new Glossary(['Acme']));
+
+        $translator->translateText('Acme', 'ru', 'en');
+        $this->assertSame(['{0}'], $this->machine->requests, 'the name is a placeholder');
     }
 
     #[Test]
