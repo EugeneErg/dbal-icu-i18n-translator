@@ -52,8 +52,8 @@ final readonly class Rows
     {
         return new GroupTranslate(
             groupId: new GroupId(self::id($row['group_id'])),
-            translateId: new TranslateId(self::id($row['translate_id'])),
-            key: self::text($row['key']),
+            key: self::text($row['link_key']),
+            translate: self::translate($row),
             sourceId: $row['source_id'] === null ? null : new TranslateId(self::id($row['source_id'])),
         );
     }

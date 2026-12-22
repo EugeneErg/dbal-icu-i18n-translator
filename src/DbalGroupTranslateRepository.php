@@ -8,8 +8,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
 use EugeneErg\IcuI18nTranslator\Entities\GroupTranslate;
 use EugeneErg\IcuI18nTranslator\Repositories\WriteGroupTranslateRepositoryInterface;
-use EugeneErg\IcuI18nTranslator\ValueObjects\GroupId;
-use EugeneErg\IcuI18nTranslator\ValueObjects\TranslateId;
 
 /**
  * Links of messages to their translations, by the key of a variant or a plural form.
@@ -23,38 +21,29 @@ final readonly class DbalGroupTranslateRepository implements WriteGroupTranslate
     /**
      * @throws Exception
      */
-    public function create(GroupId $groupId, TranslateId $translateId, string $key, TranslateId|null $sourceId = null): GroupTranslate
+    public function createMany(array $links): void
     {
-        $this->connection->insert($this->tables->groupTranslates(), [
-            'group_id' => $groupId->value,
-            'translate_id' => $translateId->value,
-            $this->connection->quoteSingleIdentifier('key') => $key,
-            'source_id' => $sourceId?->value,
-        ]);
-
-        return new GroupTranslate($groupId, $translateId, $key, $sourceId);
+        (new Batches($this->connection))->insert(
+            $this->tables->groupTranslates(),
+            ['group_id', 'translate_id', $this->connection->quoteSingleIdentifier('key'), 'source_id'],
+            array_map(static fn (GroupTranslate $link): array => [
+                $link->groupId->value,
+                $link->translate->id->value,
+                $link->key,
+                $link->sourceId?->value,
+            ], $links),
+        );
     }
 
     /**
      * @throws Exception
      */
-    public function deleteByGroupId(GroupId $groupId, string|null $key = null, string|null $locale = null): void
+    public function deleteMany(array $links): void
     {
-        $query = $this->connection->createQueryBuilder()
-            ->delete($this->tables->groupTranslates())
-            ->where('group_id = :group')
-            ->setParameter('group', $groupId->value);
-
-        if ($key !== null) {
-            $query->andWhere($this->connection->quoteSingleIdentifier('key') . ' = :key')->setParameter('key', $key);
-        }
-
-        if ($locale !== null) {
-            // a subquery: DELETE with a join is not portable
-            $query->andWhere('translate_id IN (SELECT id FROM ' . $this->tables->translates() . ' WHERE locale = :locale)')
-                ->setParameter('locale', $locale);
-        }
-
-        $query->executeStatement();
+        (new Batches($this->connection))->delete(
+            $this->tables->groupTranslates(),
+            ['group_id', 'translate_id', $this->connection->quoteSingleIdentifier('key')],
+            array_map(static fn (GroupTranslate $link): array => [$link->groupId->value, $link->translate->id->value, $link->key], $links),
+        );
     }
 }
