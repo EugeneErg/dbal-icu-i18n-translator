@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace EugeneErg\DbalIcuI18nTranslator;
 
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Query\QueryBuilder;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\NewPath;
 use EugeneErg\IcuI18nTranslator\Entities\Path;
 use EugeneErg\IcuI18nTranslator\Repositories\ReadPathRepositoryInterface;
 use EugeneErg\IcuI18nTranslator\Repositories\WritePathRepositoryInterface;
-use EugeneErg\IcuI18nTranslator\ValueObjects\GroupId;
 use EugeneErg\IcuI18nTranslator\ValueObjects\PathId;
 
 use function array_map;
@@ -63,40 +63,18 @@ final readonly class DbalPathRepository implements ReadPathRepositoryInterface, 
     /**
      * @throws Exception
      */
-    public function listByParentId(PathId $parentId): array
+    public function listByParentIds(array $parentIds): array
     {
-        $rows = $this->connection->createQueryBuilder()
-            ->select('*')
-            ->from($this->tables->paths())
-            ->where('parent_id = :parent')
-            ->setParameter('parent', $parentId->value)
-            ->orderBy('id')
-            ->fetchAllAssociative();
-
-        return array_values(array_map(Rows::path(...), $rows));
+        return array_map(Rows::path(...), (new Batches($this->connection))->select(
+            array_map(static fn (PathId $id): string => $id->value, $parentIds),
+            fn (QueryBuilder $query): QueryBuilder => $query->select('*')->from($this->tables->paths())->where('parent_id IN (:values)')->orderBy('id'),
+        ));
     }
 
     /**
      * @throws Exception
      */
-    public function findChild(string $value, PathId $parentId): Path|null
-    {
-        $row = $this->connection->createQueryBuilder()
-            ->select('*')
-            ->from($this->tables->paths())
-            ->where('value_hash = :hash')
-            ->andWhere('parent_id = :parent')
-            ->setParameter('hash', Hashes::text($value))
-            ->setParameter('parent', $parentId->value)
-            ->fetchAssociative();
-
-        return $row === false ? null : Rows::path($row);
-    }
-
-    /**
-     * @throws Exception
-     */
-    public function findById(PathId $id): Path|null
+    public function find(PathId $id): Path|null
     {
         $row = $this->connection->createQueryBuilder()
             ->select('*')
@@ -111,46 +89,38 @@ final readonly class DbalPathRepository implements ReadPathRepositoryInterface, 
     /**
      * @throws Exception
      */
-    public function create(string $value, PathId|null $parentId = null, GroupId|null $groupId = null, string|null $note = null): Path
+    public function createMany(array $paths): array
     {
-        $this->connection->insert($this->tables->paths(), [
-            'value' => $value,
-            'value_hash' => Hashes::text($value),
-            'parent_id' => $parentId?->value,
-            'group_id' => $groupId?->value,
-            'note' => $note,
-        ]);
+        (new Batches($this->connection))->insert($this->tables->paths(), ['value', 'value_hash', 'parent_id', 'group_id', 'note'], array_map(
+            static fn (NewPath $path): array => [$path->value, Hashes::text($path->value), $path->parentId?->value, $path->groupId?->value, $path->note],
+            $paths,
+        ), unique: true);
 
-        return new Path(new PathId(Rows::id($this->connection->lastInsertId())), $value, $parentId, $groupId, $note);
+        $parents = [];
+        $roots = [];
+
+        foreach ($paths as $path) {
+            if ($path->parentId === null) {
+                $roots[] = $path->value;
+            } else {
+                $parents[$path->parentId->value] = $path->parentId;
+            }
+        }
+
+        $created = [];
+
+        foreach ([...array_filter(array_map($this->findRoot(...), $roots)), ...$this->listByParentIds(array_values($parents))] as $path) {
+            $created[(string) $path->parentId?->value]["\0" . $path->value] = $path;
+        }
+
+        return array_map(static fn (NewPath $path): Path => $created[(string) $path->parentId?->value]["\0" . $path->value], $paths);
     }
 
     /**
-     * The path with everything under it. Done here rather than by foreign keys, which SQLite does not
-     * enforce unless told to.
-     *
      * @throws Exception
      */
-    public function delete(PathId $id): void
+    public function deleteMany(array $ids): void
     {
-        $this->connection->transactional(function (Connection $connection) use ($id): void {
-            $ids = [$id->value];
-            $level = $ids;
-
-            while ($level !== []) {
-                /** @var list<int|string> $level */
-                $level = $connection->createQueryBuilder()
-                    ->select('id')
-                    ->from($this->tables->paths())
-                    ->where('parent_id IN (:parents)')
-                    ->setParameter('parents', $level, ArrayParameterType::STRING)
-                    ->fetchFirstColumn();
-                $ids = [...$ids, ...array_map(Rows::id(...), $level)];
-            }
-
-            // children first, so a foreign key never sees a missing parent
-            foreach (array_reverse($ids) as $path) {
-                $connection->delete($this->tables->paths(), ['id' => $path]);
-            }
-        });
+        (new Batches($this->connection))->delete($this->tables->paths(), ['id'], array_map(static fn (PathId $id): array => [$id->value], $ids));
     }
 }

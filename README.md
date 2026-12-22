@@ -52,11 +52,17 @@ On MySQL and MariaDB the tables are `utf8mb4` whatever the database's default: a
 mangle every text outside it. `$storage->schema(['charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci'])`
 gives other DBAL table options; other platforms ignore them.
 
+## Long lists
+
+The translator reads and writes in lists, a file at a time. Lists longer than a database takes in one statement are
+split into several of up to 900 parameters. A message, translation or key that another process has created meanwhile
+is taken as it is instead of failing on the unique index.
+
 ## Deleting
 
 Deletes clean up after themselves in code, not only through foreign keys (which SQLite enforces only when told
 to): a deleted translation leaves no links, and messages translated from it keep no source; a deleted message
-leaves its file keys without a message; a deleted file key takes its subtree. The translator itself never
+leaves its file keys without a message. The translator itself never
 deletes messages: they are memory shared by every file.
 
 ## Development
@@ -68,11 +74,18 @@ DBAL_TEST_URL=pdo-pgsql://user:password@localhost/db vendor/bin/phpunit   # the 
 
 CI runs them on SQLite, PostgreSQL 16, MySQL 8.4 and MariaDB 11.
 
+## Upgrading to 2.x
+
+For `eugene-erg/icu-i18n-translator` 5. The tables stay as they are, and so does the use of `DbalStorage`. The methods
+of the repositories are those of the new interfaces (`createMany()`, `findMany()`, `links()`…), see
+[Upgrading to 5.x](https://github.com/EugeneErg/icu-i18n-translator#upgrading-to-5x) of the translator.
+
 ## Supported versions
 
 | Version | Since | Bug fixes | Security fixes |
 |---|---|---|---|
-| 1.x — LTS | 2026-12-02 | until 2.0 | until 2028-12-02 |
+| 2.x — LTS | 2026-12-22 | until 3.0 | until 2028-12-22 |
+| 1.x | 2026-12-02 | — | until 2027-12-02 |
 
 What the rows promise, and how to report a vulnerability: the [support policy](https://github.com/EugeneErg/.github/blob/main/SUPPORT.md) and the [security policy](https://github.com/EugeneErg/.github/blob/main/SECURITY.md).
 

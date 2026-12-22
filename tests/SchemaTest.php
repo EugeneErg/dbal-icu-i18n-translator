@@ -69,7 +69,7 @@ final class SchemaTest extends DatabaseTestCase
             }
 
             $this->storage->schema()->install($this->connection);
-            $translate = $this->storage->translates->create('Привет, 世界 😀', 'ru');
+            [$translate] = $this->storage->translates->createMany(['Привет, 世界 😀'], 'ru');
 
             $this->assertSame('Привет, 世界 😀', $this->connection->fetchOne('SELECT pattern FROM icu_i18n_translates WHERE id = ?', [$translate->id->value]));
             $this->assertSame([], $this->storage->schema()->sql($this->connection), 'installed: nothing to change');

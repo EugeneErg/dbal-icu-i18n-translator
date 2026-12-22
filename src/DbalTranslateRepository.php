@@ -14,8 +14,6 @@ use EugeneErg\IcuI18nTranslator\Repositories\WriteTranslateRepositoryInterface;
 use EugeneErg\IcuI18nTranslator\ValueObjects\GroupId;
 use EugeneErg\IcuI18nTranslator\ValueObjects\TranslateId;
 
-use function is_string;
-
 /**
  * Translations: one row per text and language, shared by every message that has it, and the links of
  * messages to them.
@@ -29,33 +27,14 @@ final readonly class DbalTranslateRepository implements ReadTranslateRepositoryI
     /**
      * @throws Exception
      */
-    public function find(string $pattern, string|null $locale = null): Translate|null
+    public function findByPattern(string $pattern): Translate|null
     {
-        $query = $this->connection->createQueryBuilder()
+        $row = $this->connection->createQueryBuilder()
             ->select('*')
             ->from($this->tables->translates())
             ->where('hash = :hash')
             ->setParameter('hash', Hashes::text($pattern))
             ->orderBy('id')
-            ->setMaxResults(1);
-
-        if ($locale !== null) {
-            $query->andWhere('locale = :locale')->setParameter('locale', $locale);
-        }
-
-        $row = $query->fetchAssociative();
-
-        return $row === false ? null : Rows::translate($row);
-    }
-
-    /**
-     * @throws Exception
-     */
-    public function findByGroup(GroupId $groupId, string $key, string $locale): Translate|null
-    {
-        $row = $this->linked($groupId, $locale)
-            ->andWhere('l.' . $this->key() . ' = :key')
-            ->setParameter('key', $key)
             ->setMaxResults(1)
             ->fetchAssociative();
 
@@ -65,59 +44,59 @@ final readonly class DbalTranslateRepository implements ReadTranslateRepositoryI
     /**
      * @throws Exception
      */
-    public function groupListByKey(GroupId $groupId, string $locale): array
+    public function findMany(array $patterns, string $locale): array
     {
-        return $this->byKey($this->linked($groupId, $locale));
+        return array_map(Rows::translate(...), $this->batches()->select(
+            array_map(Hashes::text(...), $patterns),
+            fn (QueryBuilder $query): QueryBuilder => $query->select('*')
+                ->from($this->tables->translates())
+                ->where('hash IN (:values)')
+                ->andWhere('locale = :locale')
+                ->setParameter('locale', $locale),
+        ));
     }
 
     /**
      * @throws Exception
      */
-    public function groupLinksByKey(GroupId $groupId, string $locale): array
+    public function links(array $groupIds, array $locales): array
     {
-        $rows = $this->connection->createQueryBuilder()
-            ->select('l.group_id', 'l.translate_id', 'l.source_id', 'l.' . $this->key() . ' AS link_key')
-            ->from($this->tables->groupTranslates(), 'l')
-            ->innerJoin('l', $this->tables->translates(), 't', 't.id = l.translate_id')
-            ->where('l.group_id = :group')
-            ->andWhere('t.locale = :locale')
-            ->setParameter('group', $groupId->value)
-            ->setParameter('locale', $locale)
-            ->fetchAllAssociative();
-        $links = [];
+        return array_map(Rows::link(...), $this->batches()->select(
+            array_map(static fn (GroupId $id): string => $id->value, $groupIds),
+            fn (QueryBuilder $query): QueryBuilder => $this->linked($query)
+                ->where('l.group_id IN (:values)')
+                ->andWhere('t.locale IN (:locales)')
+                ->setParameter('locales', $locales, ArrayParameterType::STRING),
+        ));
+    }
 
-        foreach ($rows as $row) {
-            $link = Rows::link([...$row, 'key' => $row['link_key']]);
-            $links[$link->key] = $link;
+    /**
+     * @throws Exception
+     */
+    public function linksTo(array $translateIds): array
+    {
+        return array_map(Rows::link(...), $this->batches()->select(
+            array_map(static fn (TranslateId $id): string => $id->value, $translateIds),
+            fn (QueryBuilder $query): QueryBuilder => $this->linked($query)->where('l.translate_id IN (:values)'),
+        ));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function createMany(array $patterns, string $locale): array
+    {
+        $this->batches()->insert($this->tables->translates(), ['hash', 'pattern', 'locale'], array_map(
+            static fn (string $pattern): array => [Hashes::text($pattern), $pattern, $locale],
+            $patterns,
+        ), unique: true);
+        $created = [];
+
+        foreach ($this->findMany($patterns, $locale) as $translate) {
+            $created["\0" . $translate->pattern] = $translate;
         }
 
-        return $links;
-    }
-
-    /**
-     * @throws Exception
-     */
-    public function keysListByKey(GroupId $groupId, string $locale, array $keys): array
-    {
-        if ($keys === []) {
-            return [];
-        }
-
-        return $this->byKey(
-            $this->linked($groupId, $locale)
-                ->andWhere('l.' . $this->key() . ' IN (:keys)')
-                ->setParameter('keys', $keys, ArrayParameterType::STRING),
-        );
-    }
-
-    /**
-     * @throws Exception
-     */
-    public function create(string $pattern, string $locale): Translate
-    {
-        $this->connection->insert($this->tables->translates(), ['hash' => Hashes::text($pattern), 'pattern' => $pattern, 'locale' => $locale]);
-
-        return new Translate(new TranslateId(Rows::id($this->connection->lastInsertId())), $pattern, $locale);
+        return array_map(static fn (string $pattern): Translate => $created["\0" . $pattern], $patterns);
     }
 
     /**
@@ -135,44 +114,21 @@ final readonly class DbalTranslateRepository implements ReadTranslateRepositoryI
         });
     }
 
-    private function key(): string
+    private function batches(): Batches
     {
-        return $this->connection->quoteSingleIdentifier('key');
+        return new Batches($this->connection);
     }
 
     /**
-     * Translates in $locale linked to the group, with the key of the link.
+     * The links with their translates.
      */
-    private function linked(GroupId $groupId, string $locale): QueryBuilder
+    private function linked(QueryBuilder $query): QueryBuilder
     {
-        return $this->connection->createQueryBuilder()
-            ->select('t.id', 't.pattern', 't.locale', 'l.' . $this->key() . ' AS link_key')
-            ->from($this->tables->translates(), 't')
-            ->innerJoin('t', $this->tables->groupTranslates(), 'l', 'l.translate_id = t.id')
-            ->where('l.group_id = :group')
-            ->andWhere('t.locale = :locale')
-            ->setParameter('group', $groupId->value)
-            ->setParameter('locale', $locale)
-            ->orderBy('t.id');
-    }
-
-    /**
-     * @return array<string, Translate>
-     *
-     * @throws Exception
-     */
-    private function byKey(QueryBuilder $query): array
-    {
-        $result = [];
-
-        foreach ($query->fetchAllAssociative() as $row) {
-            $key = $row['link_key'];
-
-            if (is_string($key)) {
-                $result[$key] = Rows::translate($row);
-            }
-        }
-
-        return $result;
+        return $query
+            ->select('l.group_id', 'l.source_id', 'l.' . $this->connection->quoteSingleIdentifier('key') . ' AS link_key', 't.id', 't.pattern', 't.locale')
+            ->from($this->tables->groupTranslates(), 'l')
+            ->innerJoin('l', $this->tables->translates(), 't', 't.id = l.translate_id')
+            ->orderBy('l.group_id')
+            ->addOrderBy('t.id');
     }
 }

@@ -6,6 +6,9 @@ namespace EugeneErg\DbalIcuI18nTranslator;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Query\QueryBuilder;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\GroupKey;
+use EugeneErg\IcuI18nTranslator\DataTransferObjects\NewGroup;
 use EugeneErg\IcuI18nTranslator\Entities\Group;
 use EugeneErg\IcuI18nTranslator\Repositories\ReadGroupRepositoryInterface;
 use EugeneErg\IcuI18nTranslator\Repositories\WriteGroupRepositoryInterface;
@@ -26,38 +29,30 @@ final readonly class DbalGroupRepository implements ReadGroupRepositoryInterface
     /**
      * @throws Exception
      */
-    public function findByPattern(string $originalPattern, string|null $context, string|null $locale = null): Group|null
+    public function findMany(array $ids): array
     {
-        $query = $this->connection->createQueryBuilder()
-            ->select('*')
-            ->from($this->tables->groups())
-            ->where('hash = :hash')
-            ->setParameter('hash', Hashes::group($originalPattern, $context))
-            ->orderBy('id')
-            ->setMaxResults(1);
-
-        if ($locale !== null) {
-            $query->andWhere('locale = :locale')->setParameter('locale', $locale);
-        }
-
-        $row = $query->fetchAssociative();
-
-        return $row === false ? null : Rows::group($row);
+        return array_map(Rows::group(...), $this->batches()->select(
+            array_map(static fn (GroupId $id): string => $id->value, $ids),
+            fn (QueryBuilder $query): QueryBuilder => $query->select('*')->from($this->tables->groups())->where('id IN (:values)'),
+        ));
     }
 
     /**
      * @throws Exception
      */
-    public function find(GroupId $id): Group|null
+    public function findByKeys(array $keys, string|null $locale = null): array
     {
-        $row = $this->connection->createQueryBuilder()
-            ->select('*')
-            ->from($this->tables->groups())
-            ->where('id = :id')
-            ->setParameter('id', $id->value)
-            ->fetchAssociative();
+        $groups = array_map(Rows::group(...), $this->batches()->select(
+            array_map(static fn (GroupKey $key): string => Hashes::group($key->originalPattern, $key->context), $keys),
+            function (QueryBuilder $query) use ($locale): QueryBuilder {
+                $query->select('*')->from($this->tables->groups())->where('hash IN (:values)');
 
-        return $row === false ? null : Rows::group($row);
+                return $locale === null ? $query : $query->andWhere('locale = :locale')->setParameter('locale', $locale);
+            },
+        ));
+        usort($groups, static fn (Group $a, Group $b): int => (int) $a->id->value <=> (int) $b->id->value);
+
+        return $groups;
     }
 
     /**
@@ -79,17 +74,25 @@ final readonly class DbalGroupRepository implements ReadGroupRepositoryInterface
     /**
      * @throws Exception
      */
-    public function create(string $originalPattern, string $pattern, string|null $context, string $locale): Group
+    public function createMany(array $groups): array
     {
-        $this->connection->insert($this->tables->groups(), [
-            'hash' => Hashes::group($originalPattern, $context),
-            'pattern' => $pattern,
-            'locale' => $locale,
-            'original_pattern' => $originalPattern,
-            'context' => $context,
-        ]);
+        $this->batches()->insert($this->tables->groups(), ['hash', 'pattern', 'locale', 'original_pattern', 'context'], array_map(
+            static fn (NewGroup $group): array => [
+                Hashes::group($group->originalPattern, $group->context),
+                $group->pattern,
+                $group->locale,
+                $group->originalPattern,
+                $group->context,
+            ],
+            $groups,
+        ), unique: true);
+        $created = [];
 
-        return new Group(new GroupId(Rows::id($this->connection->lastInsertId())), $originalPattern, $pattern, $locale, $context);
+        foreach ($this->findByKeys(array_map(static fn (NewGroup $group): GroupKey => new GroupKey($group->originalPattern, $group->context), $groups)) as $group) {
+            $created[$group->locale][Hashes::group($group->originalPattern, $group->context)] = $group;
+        }
+
+        return array_map(static fn (NewGroup $group): Group => $created[$group->locale][Hashes::group($group->originalPattern, $group->context)], $groups);
     }
 
     /**
@@ -105,5 +108,10 @@ final readonly class DbalGroupRepository implements ReadGroupRepositoryInterface
             $connection->update($this->tables->paths(), ['group_id' => null], ['group_id' => $id->value]);
             $connection->delete($this->tables->groups(), ['id' => $id->value]);
         });
+    }
+
+    private function batches(): Batches
+    {
+        return new Batches($this->connection);
     }
 }
