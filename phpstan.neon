@@ -46,3 +46,9 @@ parameters:
   reportMagicProperties: true
   reportStaticMethodSignatures: true
   reportWrongPhpDocTypeInVarTag: true
+
+  ignoreErrors:
+    # the code of the trait calls the methods of the very test that uses it, and tests are @internal
+    -
+      identifier: method.internalClass
+      path: vendor/eugene-erg/icu-i18n-translator/src/Testing/StoragePromises.php

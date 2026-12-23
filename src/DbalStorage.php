@@ -14,7 +14,7 @@ use EugeneErg\IcuI18nTranslator\TranslatorInterface;
 use EugeneErg\ICUMessageFormatParser\Parser;
 
 /**
- * The seven repositories of the translator over one DBAL connection.
+ * The seven repositories of the translator and its transactions over one DBAL connection.
  */
 final readonly class DbalStorage
 {
@@ -26,12 +26,15 @@ final readonly class DbalStorage
 
     public DbalPathRepository $paths;
 
+    public DbalTransaction $transaction;
+
     public function __construct(public Connection $connection, public Tables $tables = new Tables())
     {
         $this->groups = new DbalGroupRepository($connection, $tables);
         $this->translates = new DbalTranslateRepository($connection, $tables);
         $this->links = new DbalGroupTranslateRepository($connection, $tables);
         $this->paths = new DbalPathRepository($connection, $tables);
+        $this->transaction = new DbalTransaction($connection, $tables);
     }
 
     /**
@@ -61,6 +64,7 @@ final readonly class DbalStorage
             formatters: $formatters,
             localeVariator: $localeVariator,
             glossary: $glossary,
+            transaction: $this->transaction,
         );
     }
 

@@ -60,6 +60,15 @@ The translator reads and writes in lists, a file at a time. Lists longer than a 
 split into several of up to 900 parameters. A message, translation or key that another process has created meanwhile
 is taken as it is instead of failing on the unique index.
 
+## Transactions
+
+What belongs together is written in one transaction: the old translations of a message go only when the new ones are in,
+and a file changes whole. The message or the file is locked for that time (`SELECT … FOR UPDATE`; SQLite locks the
+database), so a translation that a person saves while a provider is still answering is not lost. Providers are asked
+outside of transactions. After a deadlock the work is run again, up to three times.
+
+Within a transaction of yours (`$connection->transactional(…)`) it is a savepoint.
+
 ## Deleting
 
 Deletes clean up after themselves in code, not only through foreign keys (which SQLite enforces only when told
