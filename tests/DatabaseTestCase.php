@@ -28,11 +28,7 @@ abstract class DatabaseTestCase extends TestCase
 
     protected function setUp(): void
     {
-        $url = getenv('DBAL_TEST_URL');
-        $this->connection = DriverManager::getConnection(
-            (new DsnParser(['sqlite' => 'pdo_sqlite', 'pdo-pgsql' => 'pdo_pgsql', 'pdo-mysql' => 'pdo_mysql']))
-                ->parse(is_string($url) && $url !== '' ? $url : 'sqlite:///:memory:'),
-        );
+        $this->connection = self::connect();
         $this->dropTables();
         $this->storage = new DbalStorage($this->connection);
         $this->storage->schema()->install($this->connection);
@@ -42,6 +38,16 @@ abstract class DatabaseTestCase extends TestCase
     {
         $this->dropTables();
         $this->connection->close();
+    }
+
+    protected static function connect(string|null $url = null): Connection
+    {
+        $url ??= getenv('DBAL_TEST_URL');
+
+        return DriverManager::getConnection(
+            (new DsnParser(['sqlite' => 'pdo_sqlite', 'pdo-pgsql' => 'pdo_pgsql', 'pdo-mysql' => 'pdo_mysql']))
+                ->parse(is_string($url) && $url !== '' ? $url : 'sqlite:///:memory:'),
+        );
     }
 
     protected function tables(): Tables

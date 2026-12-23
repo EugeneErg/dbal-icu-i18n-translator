@@ -91,9 +91,11 @@ final readonly class DbalPathRepository implements ReadPathRepositoryInterface, 
      */
     public function createMany(array $paths): array
     {
+        // the unique index does not know a file by its name: NULL, the parent of a root, differs from NULL
+        $new = array_values(array_filter($paths, fn (NewPath $path): bool => $path->parentId !== null || $this->findRoot($path->value) === null));
         (new Batches($this->connection))->insert($this->tables->paths(), ['value', 'value_hash', 'parent_id', 'group_id', 'note'], array_map(
             static fn (NewPath $path): array => [$path->value, Hashes::text($path->value), $path->parentId?->value, $path->groupId?->value, $path->note],
-            $paths,
+            $new,
         ), unique: true);
 
         $parents = [];

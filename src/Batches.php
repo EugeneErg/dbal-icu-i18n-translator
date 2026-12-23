@@ -78,6 +78,20 @@ final readonly class Batches
     }
 
     /**
+     * Writes the rows with these ids as they are.
+     *
+     * @param list<string> $ids
+     *
+     * @throws Exception
+     */
+    public function touch(string $table, array $ids): void
+    {
+        foreach (array_chunk($ids, self::PARAMETERS) as $part) {
+            $this->connection->executeStatement('UPDATE ' . $table . ' SET id = id WHERE id IN (?)', [$part], [ArrayParameterType::STRING]);
+        }
+    }
+
+    /**
      * Deletes the rows that have all the values of one of the lists.
      *
      * @param non-empty-list<string> $columns
