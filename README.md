@@ -50,6 +50,8 @@ hashes, so no index limit is hit. `new Tables('app_i18n_')` puts the tables unde
 - **With your migrations:** `$storage->schema()->tables()` are DBAL `Table` objects and `addTo($schema)` returns your
   schema with them, for Doctrine Migrations or `doctrine:schema:update`.
 
+Run it again after an update of the package that changes the tables (see [Upgrading](#upgrading-to-23)).
+
 On MySQL and MariaDB the tables are `utf8mb4` whatever the database's default: a `latin1` database would refuse or
 mangle every text outside it. `$storage->schema(['charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci'])`
 gives other DBAL table options; other platforms ignore them.
@@ -85,9 +87,16 @@ DBAL_TEST_URL=pdo-pgsql://user:password@localhost/db vendor/bin/phpunit   # the 
 
 CI runs them on SQLite, PostgreSQL 16, MySQL 8.4 and MariaDB 11.
 
+## Upgrading to 2.3
+
+The table of paths has a new column with a unique index, so that two processes that add the same new file at once make
+one. Bring the tables up to date, before or after the update: `$storage->schema()->install($connection)`, the install
+command of your framework's package (`icu-i18n:install`), or a migration of yours. Nothing stored is changed. Until then
+the files already stored work, and a new one throws `OutdatedTablesException`.
+
 ## Upgrading to 2.x
 
-For `eugene-erg/icu-i18n-translator` 5. The tables stay as they are, and so does the use of `DbalStorage`. The methods
+For `eugene-erg/icu-i18n-translator` 5. The use of `DbalStorage` stays as it is. The methods
 of the repositories are those of the new interfaces (`createMany()`, `findMany()`, `links()`…), see
 [Upgrading to 5.x](https://github.com/EugeneErg/icu-i18n-translator#upgrading-to-5x) of the translator.
 

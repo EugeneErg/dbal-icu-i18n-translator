@@ -6,6 +6,7 @@ namespace EugeneErg\DbalIcuI18nTranslator;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Exception\InvalidFieldNameException;
 use Doctrine\DBAL\Query\QueryBuilder;
 use EugeneErg\IcuI18nTranslator\DataTransferObjects\NewPath;
 use EugeneErg\IcuI18nTranslator\Entities\Path;
@@ -88,15 +89,32 @@ final readonly class DbalPathRepository implements ReadPathRepositoryInterface, 
 
     /**
      * @throws Exception
+     * @throws OutdatedTablesException
      */
     public function createMany(array $paths): array
     {
-        // the unique index does not know a file by its name: NULL, the parent of a root, differs from NULL
-        $new = array_values(array_filter($paths, fn (NewPath $path): bool => $path->parentId !== null || $this->findRoot($path->value) === null));
-        (new Batches($this->connection))->insert($this->tables->paths(), ['value', 'value_hash', 'parent_id', 'group_id', 'note'], array_map(
-            static fn (NewPath $path): array => [$path->value, Hashes::text($path->value), $path->parentId?->value, $path->groupId?->value, $path->note],
-            $new,
-        ), unique: true);
+        $keys = [];
+        $files = [];
+
+        foreach ($paths as $path) {
+            $row = [$path->value, Hashes::text($path->value), $path->parentId?->value, $path->groupId?->value, $path->note];
+
+            if ($path->parentId !== null) {
+                $keys[] = $row;
+            } elseif ($this->findRoot($path->value) === null) { // those of older versions have no root_hash
+                $files[] = [...$row, Hashes::text($path->value)];
+            }
+        }
+
+        $columns = ['value', 'value_hash', 'parent_id', 'group_id', 'note'];
+        $batches = new Batches($this->connection);
+        $batches->insert($this->tables->paths(), $columns, $keys, unique: true);
+
+        try {
+            $batches->insert($this->tables->paths(), [...$columns, 'root_hash'], $files, unique: true);
+        } catch (InvalidFieldNameException $exception) {
+            throw new OutdatedTablesException($this->tables->paths(), $exception);
+        }
 
         $parents = [];
         $roots = [];
