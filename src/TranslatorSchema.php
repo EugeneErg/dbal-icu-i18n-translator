@@ -167,9 +167,12 @@ final readonly class TranslatorSchema
                 self::reference('parent_id', nullable: true),
                 self::reference('group_id', nullable: true),
                 self::text('note', nullable: true),
+                // of a file only: a unique index takes NULL, the parent of a file, for different values
+                Column::editor()->setUnquotedName('root_hash')->setTypeName(Types::STRING)->setLength(32)->setFixed(true)->setNotNull(false)->create(),
             )
             ->addPrimaryKeyConstraint(self::primary())
             ->addIndex(self::index($prefix . 'paths_parent_value_unique', IndexType::UNIQUE, 'parent_id', 'value_hash'))
+            ->addIndex(self::index($prefix . 'paths_root_unique', IndexType::UNIQUE, 'root_hash'))
             ->addIndex(self::index($prefix . 'paths_value_index', IndexType::REGULAR, 'value_hash'))
             ->addIndex(self::index($prefix . 'paths_group_index', IndexType::REGULAR, 'group_id'))
             ->addForeignKeyConstraint(self::foreign($prefix . 'paths_parent_fk', 'parent_id', $this->tables->paths(), ReferentialAction::CASCADE))

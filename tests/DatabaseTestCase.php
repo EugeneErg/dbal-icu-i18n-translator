@@ -18,6 +18,8 @@ use function is_string;
  * A fresh database for every test: SQLite in memory, or the database of DBAL_TEST_URL
  * (e.g. pdo-pgsql://user:password@localhost/db), whose translator tables are dropped first.
  *
+ * @phpstan-import-type Params from DriverManager
+ *
  * @internal
  */
 abstract class DatabaseTestCase extends TestCase
@@ -42,12 +44,18 @@ abstract class DatabaseTestCase extends TestCase
 
     protected static function connect(string|null $url = null): Connection
     {
+        return DriverManager::getConnection(self::parameters($url));
+    }
+
+    /**
+     * @return Params
+     */
+    protected static function parameters(string|null $url = null): array
+    {
         $url ??= getenv('DBAL_TEST_URL');
 
-        return DriverManager::getConnection(
-            (new DsnParser(['sqlite' => 'pdo_sqlite', 'pdo-pgsql' => 'pdo_pgsql', 'pdo-mysql' => 'pdo_mysql']))
-                ->parse(is_string($url) && $url !== '' ? $url : 'sqlite:///:memory:'),
-        );
+        return (new DsnParser(['sqlite' => 'pdo_sqlite', 'pdo-pgsql' => 'pdo_pgsql', 'pdo-mysql' => 'pdo_mysql']))
+            ->parse(is_string($url) && $url !== '' ? $url : 'sqlite:///:memory:');
     }
 
     protected function tables(): Tables
