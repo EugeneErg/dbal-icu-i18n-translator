@@ -28,6 +28,9 @@ $translator->translateMessage('{count, plural, one {# file} other {# files}}', [
 
 A [glossary](https://github.com/EugeneErg/icu-i18n-translator#glossary) of the project goes there too: `glossary: new Glossary(keep: ['Acme Pay'])`.
 
+With a PSR-3 logger, `logger: $logger`, a provider that fails (an expired key, a service that is down) is told of though the
+next one translates.
+
 Requires PHP 8.2+, `doctrine/dbal` 4.5+.
 
 ## Tables

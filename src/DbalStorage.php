@@ -12,6 +12,8 @@ use EugeneErg\IcuI18nTranslator\Plural\LocaleVariator;
 use EugeneErg\IcuI18nTranslator\Translator;
 use EugeneErg\IcuI18nTranslator\TranslatorInterface;
 use EugeneErg\ICUMessageFormatParser\Parser;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * The seven repositories of the translator and its transactions over one DBAL connection.
@@ -50,6 +52,7 @@ final readonly class DbalStorage
         Parser $parser = new Parser(),
         LocaleVariator $localeVariator = new LocaleVariator(),
         Glossary $glossary = new Glossary(),
+        LoggerInterface $logger = new NullLogger(),
     ): Translator {
         return new Translator(
             readGroupRepository: $this->groups,
@@ -65,6 +68,7 @@ final readonly class DbalStorage
             localeVariator: $localeVariator,
             glossary: $glossary,
             transaction: $this->transaction,
+            logger: $logger,
         );
     }
 
