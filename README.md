@@ -26,7 +26,7 @@ $translator->translateMessage('{count, plural, one {# file} other {# files}}', [
 // "5 файлов": translated once, then read from the database
 ```
 
-A [glossary](https://github.com/EugeneErg/icu-i18n-translator#glossary) of the project goes there too: `glossary: new Glossary(keep: ['Acme Pay'])`.
+A [glossary](https://github.com/EugeneErg/ICU-i18n-translator/blob/main/docs/providers.md#glossary) of the project goes there too: `glossary: new Glossary(keep: ['Acme Pay'])`.
 
 With a PSR-3 logger, `logger: $logger`, a provider that fails (an expired key, a service that is down) is told of though the
 next one translates.
@@ -101,7 +101,7 @@ the files already stored work, and a new one throws `OutdatedTablesException`.
 
 For `eugene-erg/icu-i18n-translator` 5. The use of `DbalStorage` stays as it is. The methods
 of the repositories are those of the new interfaces (`createMany()`, `findMany()`, `links()`…), see
-[Upgrading to 5.x](https://github.com/EugeneErg/icu-i18n-translator#upgrading-to-5x) of the translator.
+[Upgrading to 5.x](https://github.com/EugeneErg/ICU-i18n-translator/blob/main/docs/upgrading.md#upgrading-to-5x) of the translator.
 
 ## Supported versions
 
