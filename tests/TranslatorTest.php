@@ -9,6 +9,8 @@ use EugeneErg\IcuI18nTranslator\Testing\DictionaryTranslator;
 use EugeneErg\IcuI18nTranslator\Translator;
 use EugeneErg\JsonFormatterIcuI18nTranslator\JsonFormatter;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\FailingTranslator;
+use Tests\Support\RecordingLogger;
 
 use function json_decode;
 
@@ -37,6 +39,15 @@ final class TranslatorTest extends DatabaseTestCase
 
         $translator->translateText('Acme', 'ru', 'en');
         $this->assertSame(['{0}'], $this->machine->requests, 'the name is a placeholder');
+    }
+
+    #[Test]
+    public function theLoggerReachesTheTranslator(): void
+    {
+        $logger = new RecordingLogger();
+
+        $this->assertSame('Привет', $this->storage->translator([new FailingTranslator(), new DictionaryTranslator(['Hello' => 'Привет'])], logger: $logger)->translateText('Hello', 'ru', 'en'));
+        $this->assertSame(['Translation provider Tests\\Support\\FailingTranslator failed (en to ru): wrong key'], $logger->records);
     }
 
     #[Test]
