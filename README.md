@@ -112,6 +112,8 @@ of the repositories are those of the new interfaces (`createMany()`, `findMany()
 
 What the rows promise, and how to report a vulnerability: the [support policy](https://github.com/EugeneErg/.github/blob/main/SUPPORT.md) and the [security policy](https://github.com/EugeneErg/.github/blob/main/SECURITY.md).
 
+What changed in each version: [releases](https://github.com/EugeneErg/dbal-icu-i18n-translator/releases).
+
 ## License
 
 MIT
